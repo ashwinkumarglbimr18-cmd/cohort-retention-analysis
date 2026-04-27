@@ -1,0 +1,96 @@
+P6 - MONTHLY COHORT RETENTION: METHODOLOGY
+============================================================
+Author : Ashwin Kumar
+Dataset: Online Retail II (UCI Machine Learning Repository, 2009-2011).
+         Real transactional data from a UK-based, registered, online retail
+         company that sells unique all-occasion gift-ware. Most customers
+         are wholesalers.
+
+DATA CLEANING RULES (applied upstream; carried into this analysis)
+------------------------------------------------------------
+The cleaned input file is online_retail_II_cleaned.csv, produced by
+applying the following rules to the raw UCI file:
+
+  1. Loaded with utf-8 encoding; InvoiceDate parsed as datetime.
+  2. Kept columns: Invoice, StockCode, Description, Quantity,
+     InvoiceDate, Price, Customer ID, Country.
+  3. Dropped rows where Customer ID is null (cannot be assigned to a cohort).
+  4. Dropped rows where Quantity <= 0 (returns / cancellations).
+  5. Dropped rows where Price <= 0 (manual adjustments / non-revenue lines).
+  6. Removed exact duplicate rows.
+  7. Added Revenue = Quantity * Price.
+
+Row-count audit:
+  Original rows                 : 1,067,371
+  Dropped: null Customer ID     :   243,007
+  Dropped: Quantity <= 0        :    18,744
+  Dropped: Price <= 0           :        71
+  Dropped: exact duplicates     :    26,124
+  Cleaned rows                  :   779,425
+
+COHORT DEFINITIONS
+------------------------------------------------------------
+  cohort_month  = the calendar month (YYYY-MM) of a customer's FIRST
+                  purchase in the cleaned dataset.
+  order_month   = the calendar month of each individual transaction.
+  cohort_index  = integer months elapsed between order_month and
+                  cohort_month, i.e. (order_month - cohort_month) in months.
+                  Index 0 = acquisition month, 1 = month after, etc.
+
+A customer belongs to exactly one cohort_month (their first-purchase month)
+and contributes activity to every cohort_index where they transacted.
+
+USER RETENTION FORMULA
+------------------------------------------------------------
+For each (cohort_month, cohort_index) cell:
+
+  active_users(c, k)   = count of DISTINCT Customer IDs in cohort c that
+                         transacted in cohort_index k.
+  cohort_size(c)       = active_users(c, 0).
+  retention_pct(c, k)  = active_users(c, k) / cohort_size(c) * 100
+
+By construction retention_pct(c, 0) = 100% for every cohort.
+
+REVENUE RETENTION FORMULA
+------------------------------------------------------------
+For each (cohort_month, cohort_index) cell:
+
+  revenue(c, k)               = sum of Revenue for cohort c at cohort_index k.
+  revenue_retention_pct(c, k) = revenue(c, k) / revenue(c, 0) * 100
+
+Revenue retention can exceed 100% when surviving customers spend more in
+later months than the cohort spent in its acquisition month - a healthy
+sign for any subscription-like or repeat-purchase business.
+
+COHORT SUMMARY
+------------------------------------------------------------
+For each cohort_month:
+  cohort_size        = unique customers acquired in that month.
+  total_revenue      = sum of Revenue across all transactions ever made
+                       by that cohort.
+  avg_order_value    = mean Revenue per unique Invoice ID for that cohort.
+  revenue_per_user   = total_revenue / cohort_size.
+  max_observed_index = largest cohort_index observed for that cohort, i.e.
+                       how many months of forward observation the data
+                       provides for that cohort. Earlier cohorts have a
+                       longer observation window than later cohorts.
+
+LIMITATIONS
+------------------------------------------------------------
+  * Returns and cancellations (Quantity <= 0) are excluded, so revenue
+    figures are GROSS and not net of refunds.
+  * Rows with null Customer ID (~22.8% of raw rows) are excluded; cohort
+    analysis requires customer attribution and these rows cannot be
+    assigned to a cohort.
+  * The retailer is UK-based and skews toward wholesale buyers. Retention
+    behaviour for B2B wholesale is structurally different from B2C
+    e-commerce: fewer, larger, more repeat-driven customers.
+  * The dataset ends in December 2011; cohorts acquired late in the
+    window have very short observation horizons (right-censoring).
+    cohort_summary.max_observed_index makes this visible per cohort.
+  * Currency units in Price/Revenue follow the source (GBP).
+
+DATASET REFERENCE
+------------------------------------------------------------
+Online Retail II, UCI Machine Learning Repository (2009-2011).
+https://archive.ics.uci.edu/dataset/502/online+retail+ii
